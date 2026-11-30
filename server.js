@@ -2,7 +2,7 @@
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const pty = require('@homebridge/node-pty-prebuilt-multiarch');
-const { pickShell, claudeCmd: buildClaudeCmd } = require('./shell');
+const { pickShell, claudeCmd: buildClaudeCmd, CLAUDE_PROMPT_ENV } = require('./shell');
 
 const PORT = +process.env.CLAUDE_TERMINALS_PORT || 47821, HOST = '127.0.0.1';
 // CLAUDE_TERMINALS_DATA lets a test daemon keep its own state.json and token away from the live one.
@@ -47,7 +47,7 @@ function trackState(s, d) {
   if (st !== s.state) { s.state = st; broadcast({ t: 'sessions', sessions: listMeta() }); }
 }
 
-function startPty(s, startup) {
+function startPty(s, startup, prompt) {
   const m = s.meta;
   const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', CLAUDE_TERMINALS: '1', CLAUDE_TERMINALS_ID: m.id,
     CLAUDE_TERMINALS_PORT: String(PORT), CLAUDE_TERMINALS_DATA: DATA }; // so ct-ask / mcp.js in the tab reach this daemon
@@ -56,6 +56,9 @@ function startPty(s, startup) {
   // Drop the identity of whatever terminal launched the daemon. Inherited TERM_PROGRAM=Apple_Terminal makes Claude Code
   // AppleScript Terminal.app for its idle notification, which launches Terminal.app with a stray window.
   for (const k of ['TERM_PROGRAM', 'TERM_PROGRAM_VERSION', 'TERM_SESSION_ID']) delete env[k];
+  // Typing a long prompt into the PTY can block the daemon's event loop.
+  if (prompt) env[CLAUDE_PROMPT_ENV] = prompt;
+  else delete env[CLAUDE_PROMPT_ENV];
   const p = pty.spawn(SHELL.file, SHELL.args, { name: 'xterm-256color', cwd: m.cwd, cols: s.cols, rows: s.rows, env });
   s.pty = p;
   p.onData(d => {
@@ -135,13 +138,15 @@ function create(o = {}, restoring = false) {
     asklist: Array.isArray(o.asklist) ? o.asklist : (+o.asks > 0 ? [{ id: crypto.randomUUID().slice(0, 8), text: o.ask_summary || 'Needs you', at: o.ask_at || Date.now() }] : []),
   };
   recount(meta);
-  let startup;
+  let startup, prompt;
   if (kind === 'claude') {
-    startup = claudeCmd({ ...meta, prompt: restoring ? undefined : o.prompt }, restoring || !!o.resumeId);
+    const resume = restoring || !!o.resumeId;
+    prompt = resume ? undefined : o.prompt;
+    startup = claudeCmd({ ...meta, prompt }, resume);
   } else if (o.command && !restoring) startup = o.command;
   const s = { meta, pty: null, buf: '', clients: new Set(), cols: 120, rows: 30 };
   sessions.set(id, s);
-  startPty(s, startup);
+  startPty(s, startup, prompt);
   save();
   broadcast({ t: 'sessions', sessions: listMeta() });
   return s;
