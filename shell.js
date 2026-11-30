@@ -3,6 +3,7 @@ const fs = require('fs'), path = require('path');
 
 const GIT_BASH = 'C:/Program Files/Git/bin/bash.exe';
 const POSIX_ARGS = ['-l', '-i'], PS_ARGS = ['-NoLogo'];
+const CLAUDE_PROMPT_ENV = 'CLAUDE_TERMINALS_PROMPT';
 
 function onPathDefault(name) {
   return (process.env.PATH || '').split(path.delimiter).some(d => d && fs.existsSync(path.join(d, name)));
@@ -23,14 +24,15 @@ function pickShell({ platform = process.platform, env = process.env, exists = fs
 function claudeCmd(m, resume, flavour = 'posix') {
   const extra = m.args ? ' ' + m.args : '';
   const isPs = flavour === 'powershell';
-  // PowerShell closes a single-quoted string at ' and at the typographic quotes U+2018-U+201B; doubling escapes each.
-  const quote = s => "'" + (isPs ? String(s).replace(/['\u2018-\u201b]/g, q => q + q) : String(s).replace(/'/g, "'\\''")) + "'";
-  const prompt = m.prompt ? ' ' + quote(m.prompt) : '';
-  const sessionArgs = `${m.claudeSessionId}${extra}${prompt}`;
+  const promptArg = m.prompt ? (isPs ? ' $ctPrompt' : ' "$ct_prompt"') : '';
+  const sessionArgs = `${m.claudeSessionId}${extra}${promptArg}`;
+  const prefix = !m.prompt ? '' : isPs
+    ? `$ctPrompt = $env:${CLAUDE_PROMPT_ENV}; Remove-Item Env:${CLAUDE_PROMPT_ENV}; `
+    : `ct_prompt="$${CLAUDE_PROMPT_ENV}"; unset ${CLAUDE_PROMPT_ENV}; `;
   const start = `claude --session-id ${sessionArgs}`;
-  if (!resume) return start;
+  if (!resume) return prefix + start;
   const resumeCmd = `claude --resume ${sessionArgs}`;
-  return isPs ? `${resumeCmd}; if (-not $?) { ${start} }` : `${resumeCmd} || ${start}`;
+  return isPs ? `${prefix}${resumeCmd}; if (-not $?) { ${start} }` : `${prefix}${resumeCmd} || ${start}`;
 }
 
-module.exports = { pickShell, claudeCmd };
+module.exports = { pickShell, claudeCmd, CLAUDE_PROMPT_ENV };

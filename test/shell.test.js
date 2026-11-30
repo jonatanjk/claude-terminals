@@ -24,17 +24,21 @@ assert.deepStrictEqual(pickShell({ platform: 'darwin', env: { SHELL: '/bin/zsh' 
 assert.strictEqual(pickShell({ platform: 'win32', env: { CLAUDE_TERMINALS_BASH: 'C:/x/pwsh.exe' }, exists: none }).flavour, 'powershell');
 assert.deepStrictEqual(pickShell({ platform: 'win32', env: { CLAUDE_TERMINALS_BASH: 'D:/git/bin/bash.exe' }, exists: none }).args, ['-l', '-i']);
 
-// POSIX escapes apostrophes in prompts on both launch paths.
 const m = { claudeSessionId: 'abc', prompt: "it's" };
-assert.strictEqual(claudeCmd(m, false, 'posix'), "claude --session-id abc 'it'\\''s'");
-assert.strictEqual(claudeCmd(m, true, 'posix'), "claude --resume abc 'it'\\''s' || claude --session-id abc 'it'\\''s'");
+const withoutPrompt = { claudeSessionId: 'abc' };
+const withArgs = { ...m, args: '--verbose' };
+assert.strictEqual(claudeCmd(m, false, 'posix'),
+  'ct_prompt="$CLAUDE_TERMINALS_PROMPT"; unset CLAUDE_TERMINALS_PROMPT; claude --session-id abc "$ct_prompt"');
+assert.strictEqual(claudeCmd(withArgs, true, 'posix'),
+  'ct_prompt="$CLAUDE_TERMINALS_PROMPT"; unset CLAUDE_TERMINALS_PROMPT; claude --resume abc --verbose "$ct_prompt" || claude --session-id abc --verbose "$ct_prompt"');
+assert.strictEqual(claudeCmd(withoutPrompt, true, 'posix'), 'claude --resume abc || claude --session-id abc');
+assert.strictEqual(claudeCmd(withoutPrompt, false, 'posix'), 'claude --session-id abc');
 
-// PowerShell: '' escaping, and no `||` (Windows PowerShell 5.1 has no pipeline chain operators).
-assert.strictEqual(claudeCmd(m, false, 'powershell'), "claude --session-id abc 'it''s'");
-assert.strictEqual(claudeCmd(m, true, 'powershell'), "claude --resume abc 'it''s'; if (-not $?) { claude --session-id abc 'it''s' }");
-
-// PowerShell also ends single-quoted strings at typographic quotes (U+2018-U+201B), so those are doubled too.
-assert.strictEqual(claudeCmd({ claudeSessionId: 'abc', prompt: 'what\u2019s \u2018new\u2019' }, false, 'powershell'),
-  "claude --session-id abc 'what\u2019\u2019s \u2018\u2018new\u2019\u2019'");
+// Windows PowerShell 5.1 has no pipeline chain operators.
+assert.strictEqual(claudeCmd(m, false, 'powershell'),
+  '$ctPrompt = $env:CLAUDE_TERMINALS_PROMPT; Remove-Item Env:CLAUDE_TERMINALS_PROMPT; claude --session-id abc $ctPrompt');
+assert.strictEqual(claudeCmd(withArgs, true, 'powershell'),
+  '$ctPrompt = $env:CLAUDE_TERMINALS_PROMPT; Remove-Item Env:CLAUDE_TERMINALS_PROMPT; claude --resume abc --verbose $ctPrompt; if (-not $?) { claude --session-id abc --verbose $ctPrompt }');
+assert.strictEqual(claudeCmd(withoutPrompt, true, 'powershell'), 'claude --resume abc; if (-not $?) { claude --session-id abc }');
 
 console.log('PASS: shell selection and Claude commands');
