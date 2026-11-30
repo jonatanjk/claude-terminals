@@ -23,14 +23,14 @@ function pickShell({ platform = process.platform, env = process.env, exists = fs
 function claudeCmd(m, resume, flavour = 'posix') {
   const extra = m.args ? ' ' + m.args : '';
   const isPs = flavour === 'powershell';
-  if (resume) {
-    const a = `claude --resume ${m.claudeSessionId}${extra}`, b = `claude --session-id ${m.claudeSessionId}${extra}`;
-    return isPs ? `${a}; if (-not $?) { ${b} }` : `${a} || ${b}`;
-  }
   // PowerShell closes a single-quoted string at ' and at the typographic quotes U+2018-U+201B; doubling escapes each.
   const quote = s => "'" + (isPs ? String(s).replace(/['\u2018-\u201b]/g, q => q + q) : String(s).replace(/'/g, "'\\''")) + "'";
   const prompt = m.prompt ? ' ' + quote(m.prompt) : '';
-  return `claude --session-id ${m.claudeSessionId}${extra}${prompt}`;
+  const sessionArgs = `${m.claudeSessionId}${extra}${prompt}`;
+  const start = `claude --session-id ${sessionArgs}`;
+  if (!resume) return start;
+  const resumeCmd = `claude --resume ${sessionArgs}`;
+  return isPs ? `${resumeCmd}; if (-not $?) { ${start} }` : `${resumeCmd} || ${start}`;
 }
 
 module.exports = { pickShell, claudeCmd };
