@@ -1,6 +1,7 @@
 // Smoke test: start the daemon against a throwaway home directory, open a shell tab and check it runs commands.
 // Works on Windows (Git Bash or PowerShell) and macOS/Linux ($SHELL). Run with `npm test`.
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
+const { randomUUID } = require('crypto');
 
 const { pickShell } = require('../shell');
 const PORT = 47900 + Math.floor(Math.random() * 90);
@@ -15,9 +16,10 @@ if (shell.flavour === 'posix') {
   env.ZDOTDIR = HOME;
   fs.writeFileSync(path.join(HOME, 'claude'), `#!/bin/sh
 for arg; do last=$arg; done
-capture="$CLAUDE_TERMINALS_DATA/$CLAUDE_TERMINALS_ID.prompt"
+capture="$CLAUDE_TERMINALS_DATA/$CLAUDE_TERMINALS_ID.$1.prompt"
 if [ "\${CLAUDE_TERMINALS_PROMPT+x}" ]; then : > "$capture.exported"; fi
 printf '%s' "$last" > "$capture.tmp" && mv "$capture.tmp" "$capture"
+if [ "$1" = --resume ]; then exit 1; fi
 `, { mode: 0o755 });
 }
 // Arithmetic, so the echoed command line itself can't match CT_OK_42; CT_TP=none. only appears if TERM_PROGRAM is unset.
@@ -47,19 +49,31 @@ async function waitFor(fn, ms) {
 
 async function checkLongPrompt() {
   const prompt = ('Quotes: \' "  $HOME  `backticks`  café  ' + 'x'.repeat(275) + '\n').repeat(13);
-  const tab = await api('POST', '/api/open', { kind: 'claude', prompt });
+  await checkPrompt({ prompt }, ['--session-id']);
+  console.log('PASS: daemon stayed responsive and Claude received the long prompt byte-for-byte without inheriting the environment variable');
+}
+
+async function checkResumePrompt() {
+  const prompt = 'Resume with \' "  $HOME  `backticks`  café\nand a trailing newline\n';
+  await checkPrompt({ resumeId: randomUUID(), prompt }, ['--resume', '--session-id']);
+  console.log('PASS: Claude received the resume prompt byte-for-byte on --resume and --session-id without inheriting CLAUDE_TERMINALS_PROMPT');
+}
+
+async function checkPrompt(options, flags) {
+  const tab = await api('POST', '/api/open', { kind: 'claude', ...options });
   if (!tab.id) throw new Error('Claude tab did not open: ' + JSON.stringify(tab));
-  const capture = path.join(env.CLAUDE_TERMINALS_DATA, tab.id + '.prompt');
+  const captures = flags.map(flag => path.join(env.CLAUDE_TERMINALS_DATA, `${tab.id}.${flag}.prompt`));
   for (const end = Date.now() + 7000; Date.now() < end; await sleep(100)) {
     const sessions = await api('GET', '/api/sessions');
     if (!sessions.some(s => s.id === tab.id && s.alive)) throw new Error('Claude tab is not alive');
-    if (!fs.existsSync(capture)) continue;
-    if (!fs.readFileSync(capture).equals(Buffer.from(prompt))) throw new Error('Claude received a different prompt');
-    if (fs.existsSync(capture + '.exported')) throw new Error('Claude inherited CLAUDE_TERMINALS_PROMPT');
-    console.log('PASS: daemon stayed responsive and Claude received the long prompt byte-for-byte without inheriting the environment variable');
+    if (!captures.every(capture => fs.existsSync(capture))) continue;
+    for (const [i, capture] of captures.entries()) {
+      if (!fs.readFileSync(capture).equals(Buffer.from(options.prompt))) throw new Error(`Claude received a different prompt on ${flags[i]}`);
+      if (fs.existsSync(capture + '.exported')) throw new Error(`Claude inherited CLAUDE_TERMINALS_PROMPT on ${flags[i]}`);
+    }
     return;
   }
-  throw new Error('Claude did not receive the long prompt');
+  throw new Error(`Claude did not capture a prompt on ${flags.join(' and ')}`);
 }
 
 (async () => {
@@ -86,7 +100,10 @@ async function checkLongPrompt() {
     if (bg.background !== true || !listed || listed.background !== true) throw new Error('background flag not kept: ' + JSON.stringify(listed));
     if (info.background) throw new Error('a normal tab was marked background');
     console.log('PASS: shell tab started and ran a command on ' + process.platform);
-    if (shell.flavour === 'posix') await checkLongPrompt();
+    if (shell.flavour === 'posix') {
+      await checkLongPrompt();
+      await checkResumePrompt();
+    }
     ok = true;
   } catch (e) {
     console.error('FAIL: ' + e.message + '\n--- daemon log ---\n' + log);

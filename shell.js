@@ -24,15 +24,15 @@ function pickShell({ platform = process.platform, env = process.env, exists = fs
 function claudeCmd(m, resume, flavour = 'posix') {
   const extra = m.args ? ' ' + m.args : '';
   const isPs = flavour === 'powershell';
-  const start = `claude --session-id ${m.claudeSessionId}${extra}`;
-  if (resume) {
-    const resumeCmd = `claude --resume ${m.claudeSessionId}${extra}`;
-    return isPs ? `${resumeCmd}; if (-not $?) { ${start} }` : `${resumeCmd} || ${start}`;
-  }
-  if (!m.prompt) return start;
-  return isPs
-    ? `$ctPrompt = $env:${CLAUDE_PROMPT_ENV}; Remove-Item Env:${CLAUDE_PROMPT_ENV}; ${start} $ctPrompt`
-    : `ct_prompt="$${CLAUDE_PROMPT_ENV}"; unset ${CLAUDE_PROMPT_ENV}; ${start} "$ct_prompt"`;
+  const promptArg = m.prompt ? (isPs ? ' $ctPrompt' : ' "$ct_prompt"') : '';
+  const sessionArgs = `${m.claudeSessionId}${extra}${promptArg}`;
+  const prefix = !m.prompt ? '' : isPs
+    ? `$ctPrompt = $env:${CLAUDE_PROMPT_ENV}; Remove-Item Env:${CLAUDE_PROMPT_ENV}; `
+    : `ct_prompt="$${CLAUDE_PROMPT_ENV}"; unset ${CLAUDE_PROMPT_ENV}; `;
+  const start = `claude --session-id ${sessionArgs}`;
+  if (!resume) return prefix + start;
+  const resumeCmd = `claude --resume ${sessionArgs}`;
+  return isPs ? `${prefix}${resumeCmd}; if (-not $?) { ${start} }` : `${prefix}${resumeCmd} || ${start}`;
 }
 
 module.exports = { pickShell, claudeCmd, CLAUDE_PROMPT_ENV };

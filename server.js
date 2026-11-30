@@ -142,7 +142,7 @@ function create(o = {}, restoring = false) {
   let startup, prompt;
   if (kind === 'claude') {
     const resume = restoring || !!o.resumeId;
-    prompt = resume ? undefined : o.prompt;
+    prompt = restoring ? undefined : o.prompt;
     startup = claudeCmd({ ...meta, prompt }, resume);
   } else if (o.command && !restoring) startup = o.command;
   const s = { meta, pty: null, buf: '', clients: new Set(), cols: 120, rows: 30 };
