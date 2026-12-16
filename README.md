@@ -7,6 +7,7 @@ A small Electron app that keeps several [Claude Code](https://claude.com/claude-
 ## What it does
 
 - **Tabbed, persistent sessions.** A background daemon (`server.js`) owns the ptys, so closing the window doesn't kill your sessions. Reopen the window and the tabs are back. Tab state is saved in `~/.claude-terminals/state.json`.
+- **Usage at a glance.** Claude tabs get an inline usage status line automatically.
 - **Rename and recolour** tabs (9 colours).
 - **Status icon** per tab: busy (spinner) or waiting for you.
 - **Ask badges.** A session that needs you raises an ask; its tab gets a red count (Slack-style) and the app's Dock/taskbar icon shows the total. See [Ask badges](#ask-badges).

@@ -21,11 +21,19 @@ function pickShell({ platform = process.platform, env = process.env, exists = fs
   return ps(onPath('pwsh.exe') ? 'pwsh.exe' : 'powershell.exe');
 }
 
-function claudeCmd(m, resume, flavour = 'posix') {
+function quote(value, flavour) {
+  const escaped = flavour === 'powershell'
+    ? value.replace(/['\u2018-\u201b]/g, mark => mark + mark)
+    : value.replace(/'/g, "'\"'\"'");
+  return "'" + escaped + "'";
+}
+
+function claudeCmd(m, resume, flavour = 'posix', settingsPath) {
   const extra = m.args ? ' ' + m.args : '';
   const isPs = flavour === 'powershell';
   const promptArg = m.prompt ? (isPs ? ' $ctPrompt' : ' "$ct_prompt"') : '';
-  const sessionArgs = `${m.claudeSessionId}${extra}${promptArg}`;
+  const settings = settingsPath ? ` --settings ${quote(settingsPath, flavour)}` : '';
+  const sessionArgs = `${m.claudeSessionId}${settings}${extra}${promptArg}`;
   const prefix = !m.prompt ? '' : isPs
     ? `$ctPrompt = $env:${CLAUDE_PROMPT_ENV}; Remove-Item Env:${CLAUDE_PROMPT_ENV}; `
     : `ct_prompt="$${CLAUDE_PROMPT_ENV}"; unset ${CLAUDE_PROMPT_ENV}; `;

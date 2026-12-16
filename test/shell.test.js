@@ -27,18 +27,30 @@ assert.deepStrictEqual(pickShell({ platform: 'win32', env: { CLAUDE_TERMINALS_BA
 const m = { claudeSessionId: 'abc', prompt: "it's" };
 const withoutPrompt = { claudeSessionId: 'abc' };
 const withArgs = { ...m, args: '--verbose' };
-assert.strictEqual(claudeCmd(m, false, 'posix'),
-  'ct_prompt="$CLAUDE_TERMINALS_PROMPT"; unset CLAUDE_TERMINALS_PROMPT; claude --session-id abc "$ct_prompt"');
-assert.strictEqual(claudeCmd(withArgs, true, 'posix'),
-  'ct_prompt="$CLAUDE_TERMINALS_PROMPT"; unset CLAUDE_TERMINALS_PROMPT; claude --resume abc --verbose "$ct_prompt" || claude --session-id abc --verbose "$ct_prompt"');
-assert.strictEqual(claudeCmd(withoutPrompt, true, 'posix'), 'claude --resume abc || claude --session-id abc');
-assert.strictEqual(claudeCmd(withoutPrompt, false, 'posix'), 'claude --session-id abc');
+const macSettings = "/Users/Test User's/data/statusline-settings.json";
+const posixSettingsArg = `--settings '/Users/Test User'"'"'s/data/statusline-settings.json'`;
+assert.strictEqual(claudeCmd(m, false, 'posix', macSettings),
+  `ct_prompt="$CLAUDE_TERMINALS_PROMPT"; unset CLAUDE_TERMINALS_PROMPT; claude --session-id abc ${posixSettingsArg} "$ct_prompt"`);
+assert.strictEqual(claudeCmd(withArgs, true, 'posix', macSettings),
+  `ct_prompt="$CLAUDE_TERMINALS_PROMPT"; unset CLAUDE_TERMINALS_PROMPT; claude --resume abc ${posixSettingsArg} --verbose "$ct_prompt" || claude --session-id abc ${posixSettingsArg} --verbose "$ct_prompt"`);
+assert.strictEqual(claudeCmd(withoutPrompt, true, 'posix', macSettings),
+  `claude --resume abc ${posixSettingsArg} || claude --session-id abc ${posixSettingsArg}`);
+assert.strictEqual(claudeCmd(withoutPrompt, false, 'posix', macSettings),
+  `claude --session-id abc ${posixSettingsArg}`);
+assert.strictEqual(claudeCmd({ ...withoutPrompt, args: '--' }, false, 'posix', macSettings),
+  `claude --session-id abc ${posixSettingsArg} --`);
+assert.strictEqual(claudeCmd(withoutPrompt, true), 'claude --resume abc || claude --session-id abc');
 
 // Windows PowerShell 5.1 has no pipeline chain operators.
-assert.strictEqual(claudeCmd(m, false, 'powershell'),
-  '$ctPrompt = $env:CLAUDE_TERMINALS_PROMPT; Remove-Item Env:CLAUDE_TERMINALS_PROMPT; claude --session-id abc $ctPrompt');
-assert.strictEqual(claudeCmd(withArgs, true, 'powershell'),
-  '$ctPrompt = $env:CLAUDE_TERMINALS_PROMPT; Remove-Item Env:CLAUDE_TERMINALS_PROMPT; claude --resume abc --verbose $ctPrompt; if (-not $?) { claude --session-id abc --verbose $ctPrompt }');
-assert.strictEqual(claudeCmd(withoutPrompt, true, 'powershell'), 'claude --resume abc; if (-not $?) { claude --session-id abc }');
+const windowsSettings = String.raw`C:\Users\Test User's\data\statusline-settings.json`;
+const psSettingsArg = String.raw`--settings 'C:\Users\Test User''s\data\statusline-settings.json'`;
+assert.strictEqual(claudeCmd(m, false, 'powershell', windowsSettings),
+  `$ctPrompt = $env:CLAUDE_TERMINALS_PROMPT; Remove-Item Env:CLAUDE_TERMINALS_PROMPT; claude --session-id abc ${psSettingsArg} $ctPrompt`);
+assert.strictEqual(claudeCmd(withArgs, true, 'powershell', windowsSettings),
+  `$ctPrompt = $env:CLAUDE_TERMINALS_PROMPT; Remove-Item Env:CLAUDE_TERMINALS_PROMPT; claude --resume abc ${psSettingsArg} --verbose $ctPrompt; if (-not $?) { claude --session-id abc ${psSettingsArg} --verbose $ctPrompt }`);
+assert.strictEqual(claudeCmd(withoutPrompt, true, 'powershell', windowsSettings),
+  `claude --resume abc ${psSettingsArg}; if (-not $?) { claude --session-id abc ${psSettingsArg} }`);
+assert.strictEqual(claudeCmd(withoutPrompt, false, 'powershell', 'C:/Test \u2018\u2019\u201a\u201b/statusline-settings.json'),
+  "claude --session-id abc --settings 'C:/Test \u2018\u2018\u2019\u2019\u201a\u201a\u201b\u201b/statusline-settings.json'");
 
 console.log('PASS: shell selection and Claude commands');
