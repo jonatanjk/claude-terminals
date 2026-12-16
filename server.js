@@ -9,11 +9,25 @@ const PORT = +process.env.CLAUDE_TERMINALS_PORT || 47821, HOST = '127.0.0.1';
 const DATA = path.resolve(process.env.CLAUDE_TERMINALS_DATA || path.join(os.homedir(), '.claude-terminals'));
 fs.mkdirSync(DATA, { recursive: true });
 const STATE = path.join(DATA, 'state.json'), TOKEN_FILE = path.join(DATA, 'token');
+const STATUSLINE_SETTINGS = writeStatuslineSettings(DATA);
 if (!fs.existsSync(TOKEN_FILE)) fs.writeFileSync(TOKEN_FILE, crypto.randomBytes(24).toString('hex'));
 const TOKEN = fs.readFileSync(TOKEN_FILE, 'utf8').trim();
 const SHELL = pickShell();
 const MAX_BUF = 400 * 1024;
 const COLORS = ['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple', 'pink', 'white'];
+
+function writeStatuslineSettings(dataDirectory) {
+  const script = path.join(__dirname, 'bin', 'ct-statusline.js').split(path.sep).join('/');
+  if (/['\u2018-\u201f]/.test(script)) {
+    console.warn('Usage status line is off because the install path contains a quote');
+    return;
+  }
+  const file = path.join(dataDirectory, 'statusline-settings.json');
+  fs.writeFileSync(file, JSON.stringify({
+    statusLine: { type: 'command', command: `node '${script}'` },
+  }));
+  return file;
+}
 
 const sessions = new Map(); // id -> {meta, pty, buf, clients:Set}
 function uniqueName(base) {
@@ -74,7 +88,7 @@ function startPty(s, startup, prompt) {
   if (startup) setTimeout(() => { if (s.pty === p) p.write(startup + '\r'); }, 1500);
 }
 
-const claudeCmd = (m, resume) => buildClaudeCmd(m, resume, SHELL.flavour);
+const claudeCmd = (m, resume) => buildClaudeCmd(m, resume, SHELL.flavour, STATUSLINE_SETTINGS);
 
 // ---- past Claude sessions (for resume) ----
 const PROJECTS = path.join(os.homedir(), '.claude', 'projects');
